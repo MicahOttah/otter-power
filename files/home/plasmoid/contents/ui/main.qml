@@ -23,19 +23,14 @@ PlasmoidItem {
     readonly property string eppGlob: "/sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference"
     readonly property string plPath: "/sys/class/powercap/intel-rapl-mmio:0/constraint_0_power_limit_uw"
     readonly property string twPath: "/sys/class/powercap/intel-rapl-mmio:0/constraint_0_time_window_us"
-    readonly property var presets: [
-        { name: "Desk",       profile: "cool",        epp: "balance_power",       w: 55, s: 28 },
-        { name: "CPU work",   profile: "cool",        epp: "balance_performance", w: 80, s: 28 },
-        { name: "Gaming",     profile: "balanced",    epp: "balance_performance", w: 80, s: 28 },
-        { name: "Gaming max", profile: "performance", epp: "balance_performance", w: 80, s: 28 },
-        { name: "AI run",     profile: "balanced",    epp: "balance_power",       w: 65, s: 56 }
-    ]
+    readonly property string noTurboPath: "/sys/devices/system/cpu/intel_pstate/no_turbo"
     property int tick: 0
     readonly property string readCmd: "sh $HOME/.local/bin/powerctl-read.sh" + ((expanded || tick % 6 === 0) ? " gpu" : "")
     property string currentProfile: "unknown"
     property string currentEpp: ""
     property int plWatts: 0
     property int plWindow: 0
+    property bool noBurst: false
     property string panelMode: "off"
     property real cpuC: -1
     property real gpuC: -1
@@ -230,6 +225,8 @@ PlasmoidItem {
                 root.mainsText = "On battery"
                 root.mainsLevel = 0
             }
+
+            root.noBurst = lines.length > 16 && lines[16].trim() === "1"
         }
         function run(cmd) { connectSource(cmd) }
     }
@@ -250,26 +247,18 @@ PlasmoidItem {
         exec.run("echo " + (w * 1000000) + " > " + plPath + "; mkdir -p $HOME/.config/powerctl; echo " + w + " > $HOME/.config/powerctl/pl1; " + readCmd)
     }
 
+    // Choosing a window turns the boost back on; "No burst" turns it off and
+    // leaves the window as it is, so the boost comes back with the same window.
     function setWindow(s) {
-        exec.run("echo " + (s * 1000000) + " > " + twPath + "; mkdir -p $HOME/.config/powerctl; echo " + s + " > $HOME/.config/powerctl/pl1_window; " + readCmd)
+        exec.run("echo 0 > " + noTurboPath + "; echo " + (s * 1000000) + " > " + twPath + "; mkdir -p $HOME/.config/powerctl; echo 0 > $HOME/.config/powerctl/no_turbo; echo " + s + " > $HOME/.config/powerctl/pl1_window; " + readCmd)
+    }
+
+    function setNoBurst() {
+        exec.run("echo 1 > " + noTurboPath + "; mkdir -p $HOME/.config/powerctl; echo 1 > $HOME/.config/powerctl/no_turbo; " + readCmd)
     }
 
     function setPanelMode(m) {
         exec.run("mkdir -p $HOME/.config/powerctl; echo " + m + " > $HOME/.config/powerctl/panel_text; " + readCmd)
-    }
-
-    function applyPreset(p, e, w, s) {
-        var cmd = "echo " + p + " > " + profilePath + "; "
-        cmd += "for f in " + eppGlob + "; do echo " + e + " > $f; done; "
-        cmd += "echo " + (w * 1000000) + " > " + plPath + "; "
-        cmd += "echo " + (s * 1000000) + " > " + twPath + "; "
-        cmd += "mkdir -p $HOME/.config/powerctl; "
-        cmd += "echo " + p + " > $HOME/.config/powerctl/profile; "
-        cmd += "echo " + e + " > $HOME/.config/powerctl/epp; "
-        cmd += "echo " + w + " > $HOME/.config/powerctl/pl1; "
-        cmd += "echo " + s + " > $HOME/.config/powerctl/pl1_window; "
-        cmd += readCmd
-        exec.run(cmd)
     }
 
     Timer {
@@ -399,32 +388,6 @@ PlasmoidItem {
 
             ColumnLayout {
                 Layout.alignment: Qt.AlignTop
-                Layout.fillWidth: false
-                PlasmaComponents.Label {
-                    text: "Presets"
-                    font.bold: true
-                    Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
-                    verticalAlignment: Text.AlignVCenter
-                }
-                Repeater {
-                    model: root.presets
-                    PlasmaComponents.Button {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: implicitWidth
-                        text: modelData.name + "  (" + modelData.w + " W, " + root.gpuCeiling(modelData.profile) + " GPU)"
-                        highlighted: root.currentProfile === modelData.profile
-                            && root.currentEpp === modelData.epp
-                            && root.plWatts === modelData.w
-                            && root.plWindow === modelData.s
-                        onClicked: root.applyPreset(modelData.profile, modelData.epp, modelData.w, modelData.s)
-                    }
-                }
-            }
-
-            Kirigami.Separator { Layout.fillHeight: true }
-
-            ColumnLayout {
-                Layout.alignment: Qt.AlignTop
                 RowLayout {
                     Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
                     spacing: Kirigami.Units.smallSpacing
@@ -515,15 +478,24 @@ PlasmoidItem {
                     Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
                     verticalAlignment: Text.AlignVCenter
                 }
+                PlasmaComponents.RadioButton {
+                    autoExclusive: false
+                    text: "No burst"
+                    checked: root.noBurst
+                    onClicked: {
+                        root.setNoBurst()
+                        checked = Qt.binding(() => root.noBurst)
+                    }
+                }
                 Repeater {
                     model: [10, 28, 56]
                     PlasmaComponents.RadioButton {
                         autoExclusive: false
                         text: modelData + " s"
-                        checked: root.plWindow === modelData
+                        checked: !root.noBurst && root.plWindow === modelData
                         onClicked: {
                             root.setWindow(modelData)
-                            checked = Qt.binding(() => root.plWindow === modelData)
+                            checked = Qt.binding(() => !root.noBurst && root.plWindow === modelData)
                         }
                     }
                 }

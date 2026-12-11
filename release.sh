@@ -1,5 +1,7 @@
 #!/bin/bash
 # Usage: ./release.sh 0.2.1 "One line describing the change"
+# The Windows zip is built on Windows with windows/package.ps1 -Version X.Y.Z.
+# Put it in ~/release-files/windows/ and it is attached to the release.
 set -euo pipefail
 
 VERSION=${1:?usage: release.sh X.Y.Z "changelog message"}
@@ -70,6 +72,12 @@ OUT="$HOME/release-files/$VERSION"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 cp "$HOME/rpmbuild/RPMS/noarch/otter-power-$VERSION-1."*.noarch.rpm "$HOME/rpmbuild/SRPMS/otter-power-$VERSION-1."*.src.rpm "$HOME/rpmbuild/SOURCES/otter-power-$VERSION.tar.gz" "$OUT/"
+WINZIP="$HOME/release-files/windows/otter-power-windows-$VERSION.zip"
+if [ -f "$WINZIP" ]; then
+  cp "$WINZIP" "$OUT/"
+else
+  echo "No Windows zip at $WINZIP; this release will be Linux only."
+fi
 (cd "$OUT" && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
 RPMFILE=$(basename "$OUT"/*.noarch.rpm)
 
@@ -92,6 +100,20 @@ Or install the RPM (remove any copy installed with install.sh first):
 
 Check downloads with: sha256sum -c SHA256SUMS
 NOTES_EOF
+if [ -f "$OUT/otter-power-windows-$VERSION.zip" ]; then
+  cat >> "$NOTES" << NOTES_EOF
+
+Windows: otter-power-windows-$VERSION.zip. Extract it and run install.ps1 from an elevated PowerShell. Tested on one Dell Precision 7670 running Windows 10 IoT Enterprise LTSC 2021 only.
+
+It bundles nothing from Dell, Intel or NVIDIA. Install what you need from the vendors:
+
+- Intel Extreme Tuning Utility (sustained limit, burst window, CPU temperature and package power): https://www.intel.com/content/www/us/en/download/17881/intel-extreme-tuning-utility-intel-xtu.html
+- Dell Optimizer, with the Dell TechHub service running (platform profile, adapter rating): https://www.dell.com/support/product-details/en-us/product/dell-optimizer/overview
+- NVIDIA driver (GPU readings): https://www.nvidia.com/en-us/drivers/
+
+The binaries are not signed, so SmartScreen may warn about them. See windows/README.md for details.
+NOTES_EOF
+fi
 
 echo
 git log --oneline -3

@@ -89,4 +89,6 @@ for d in /sys/class/power_supply/ucsi-source-psy-*; do
 done
 psrc="$ac|${src# }"
 
-printf '%s\n' "$profile" "$cpu" "$fans" "$gpu" "$epp" "$dimm" "$thr" "$rapl" "$bat" "$freq" "$nvme" "$gpurest" "$pl1" "$tw" "$ptxt" "$psrc"
+nt=$(cat /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null)
+
+printf '%s\n' "$profile" "$cpu" "$fans" "$gpu" "$epp" "$dimm" "$thr" "$rapl" "$bat" "$freq" "$nvme" "$gpurest" "$pl1" "$tw" "$ptxt" "$psrc" "$nt"

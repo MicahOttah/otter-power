@@ -15,8 +15,8 @@ Requires:       systemd
 %description
 Otter Power is a KDE Plasma 6 panel widget for the Dell Precision 7670. It
 switches the Dell platform profile, CPU energy preference, CPU sustained power
-limit and burst window, offers one-click presets, and shows live power,
-temperature and fan readouts. It also installs udev rules, tmpfiles entries and
+limit, burst window and boost, and shows live power, temperature and fan
+readouts. It also installs udev rules, tmpfiles entries and
 systemd services that make the needed sysfs files writable by the wheel group
 and restore saved settings at boot, login and resume.
 

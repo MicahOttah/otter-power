@@ -27,4 +27,12 @@ if [ -r "$d/pl1_window" ]; then
       ;;
   esac
 fi
+if [ -r "$d/no_turbo" ]; then
+  case "$(cat "$d/no_turbo")" in
+    0|1)
+      f=/sys/devices/system/cpu/intel_pstate/no_turbo
+      [ -w "$f" ] && cat "$d/no_turbo" > "$f" 2>/dev/null
+      ;;
+  esac
+fi
 exit 0

@@ -2,7 +2,9 @@
 
 ![Otter Power popup](docs/screenshot.png)
 
-A KDE Plasma 6 panel widget for the Dell Precision 7670 on Fedora. It switches the Dell platform profile, CPU energy preference, CPU sustained power limit and burst window, with one-click presets, and shows live temperatures, fan speeds, power draw and where the machine is getting its power from.
+A KDE Plasma 6 panel widget for the Dell Precision 7670 on Fedora. It switches the Dell platform profile, CPU energy preference, CPU sustained power limit, burst window and boost, and shows live temperatures, fan speeds, power draw and where the machine is getting its power from.
+
+A Windows version for the same laptop lives in [`windows/`](windows/README.md). It is a separate program with its own dependencies; see its README.
 
 ## Quick start
 
@@ -65,8 +67,7 @@ The serious version, because the jokes are not a safety manual:
 - Dell platform profile: cool, quiet, balanced, performance (`/sys/firmware/acpi/platform_profile`)
 - CPU Energy Performance Preference, set on every core
 - CPU sustained power limit: 55, 65, 75 or 80 W (`intel-rapl-mmio:0`, constraint 0)
-- CPU burst window: 10, 28 or 56 s
-- Presets that set all of the above together
+- CPU burst window: No burst, 10, 28 or 56 s. No burst turns the processor's boost off (`intel_pstate/no_turbo`), so the sustained limit is the only limit; picking a window turns it back on
 - Optional text on the panel icon: CPU temperature, package power or both
 
 **Monitoring**
@@ -87,21 +88,9 @@ Your last choices are saved in `~/.config/powerctl/` and reapplied at login and 
 
 The applet runs as your user. The installer grants the `wheel` group write access to the few files it controls, through udev rules and tmpfiles entries, so nothing asks for a password while you use it.
 
-## Presets
-
-| Preset | Profile | EPP | CPU sustained limit | Burst window |
-|---|---|---|---|---|
-| Desk | cool | balance_power | 55 W | 28 s |
-| CPU work | cool | balance_performance | 80 W | 28 s |
-| Gaming | balanced | balance_performance | 80 W | 28 s |
-| Gaming max | performance | balance_performance | 80 W | 28 s |
-| AI run | balanced | balance_power | 65 W | 56 s |
-
-Edit the `presets` list near the top of `main.qml` to change these.
-
 ## Other ways to install
 
-Each release on the Releases page has a source tarball, an RPM, a source RPM and a `SHA256SUMS` file.
+Each release on the Releases page has a source tarball, an RPM, a source RPM and a `SHA256SUMS` file, and, when there is one, the Windows zip.
 
 From the tarball:
 
@@ -132,7 +121,7 @@ User files:
 
 System files:
 
-- `/etc/tmpfiles.d/cpu-epp.conf` and `platform-profile.conf` (write access to EPP and the platform profile for the `wheel` group)
+- `/etc/tmpfiles.d/cpu-epp.conf` and `platform-profile.conf` (write access to EPP, the boost switch and the platform profile for the `wheel` group)
 - `/etc/udev/rules.d/91-platform-profile.rules` and `92-rapl-perms.rules` (permissions on the power limit, burst window and energy counter, applied whenever the kernel creates those files)
 - `/usr/local/bin/set-rapl-limit.sh` (runs as root, so it lives outside your home directory)
 - `/etc/systemd/system/rapl-limit.service` (sets default limits at boot, before login)
@@ -174,6 +163,7 @@ To go back to the firmware defaults without uninstalling, set the values by hand
 echo 55000000 | sudo tee /sys/class/powercap/intel-rapl-mmio:0/constraint_0_power_limit_uw
 echo 56000000 | sudo tee /sys/class/powercap/intel-rapl-mmio:0/constraint_0_time_window_us
 echo cool > /sys/firmware/acpi/platform_profile
+echo 0 > /sys/devices/system/cpu/intel_pstate/no_turbo
 ```
 
 To uninstall a script install completely:
