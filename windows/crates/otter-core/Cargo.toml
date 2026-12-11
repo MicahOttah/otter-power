@@ -1,0 +1,11 @@
+[package]
+name = "otter-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Shared types, settings and pipe protocol for Otter Power for Windows"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
