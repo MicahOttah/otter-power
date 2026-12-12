@@ -16,6 +16,8 @@ serde.workspace = true
 serde_json.workspace = true
 windows = { version = "0.62", features = [
     "Foundation",
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Properties",
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",

@@ -2,13 +2,19 @@
 //!
 //! Linux can answer this without waking the card: the runtime power state of
 //! a PCI device is a file, and the Linux applet read it before it asked the
-//! driver anything. Windows has no such file, and the usual way of asking the
-//! driver (`nvidia-smi`) wakes the card up, which is exactly what must not
-//! happen here.
+//! driver anything. The usual way of asking the driver on Windows
+//! (`nvidia-smi`) wakes the card up, which is exactly what must not happen
+//! here.
 //!
-//! The driver does say so in its own words. When the adapter enters or leaves
-//! RTD3 (the runtime suspend that takes the card off the bus), the NVIDIA
-//! display driver writes an event to the System log:
+//! Windows does keep its own record of every device's power state: the
+//! `DEVPKEY_Device_PowerData` property, whose most recent power state is D0
+//! while the card is on and D3 while it is off. Reading a device property
+//! goes to the Plug and Play manager, not to the card, so it does not wake it.
+//! That is the first source.
+//!
+//! The NVIDIA display driver also writes an event to the System log when the
+//! adapter enters or leaves RTD3 (the runtime suspend that takes the card off
+//! the bus):
 //!
 //! ```text
 //! 9007  The driver entered RTD3. All the connected devices will be removed
@@ -17,23 +23,29 @@
 //!       DeviceConnected events.
 //! ```
 //!
-//! Those events are the closest thing Windows has to Linux' `runtime_status`,
-//! so the tracker below reads the newest one and remembers whether the last
-//! thing the driver said was that the adapter went to sleep.
+//! Those events used to be the only source, but the driver does not always
+//! write the second one: a card woken by a game or a shader compile was still
+//! reported asleep. So they are only used when the power state cannot be read.
 //!
 //! The newest event is looked for with a query that is filtered by the
 //! provider and the two event numbers, so that the rest of the System log is
 //! not walked through. It costs about a millisecond.
 //!
 //! One thing the event log cannot say is whether the card is awake because
-//! something else woke it (a game, say) or because the applet read it. So
-//! the tracker is told when the card has been read, and a card that was read
-//! after the driver said it went to sleep counts as awake.
+//! something else woke it or because the applet read it. So the tracker is
+//! told when the card has been read, and a card that was read after the
+//! driver said it went to sleep counts as awake.
 
 use std::sync::Mutex;
 use std::time::Instant;
 
 use windows::core::PCWSTR;
+use windows::Win32::Devices::DeviceAndDriverInstallation::{
+    SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo, SetupDiGetClassDevsW,
+    SetupDiGetDeviceInstanceIdW, SetupDiGetDevicePropertyW, DIGCF_PRESENT,
+    GUID_DEVCLASS_DISPLAY, HDEVINFO, SP_DEVINFO_DATA,
+};
+use windows::Win32::Devices::Properties::{DEVPKEY_Device_PowerData, DEVPROPTYPE};
 use windows::Win32::System::EventLog::{
     EvtClose, EvtNext, EvtQuery, EvtQueryChannelPath, EvtQueryReverseDirection, EvtRender,
     EvtRenderEventXml, EVT_HANDLE,
@@ -51,6 +63,9 @@ const EXIT: u16 = 9008;
 
 /// The channel the driver writes them to.
 const CHANNEL: &str = "System";
+
+/// How NVIDIA PCI devices' instance IDs start.
+const NVIDIA_INSTANCE_PREFIX: &str = "PCI\\VEN_10DE";
 
 /// What the driver last said about the adapter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,11 +120,15 @@ impl Tracker {
 
 static TRACKER: Mutex<Tracker> = Mutex::new(Tracker::new());
 
-/// What the driver last said about the adapter.
+/// Whether the adapter is awake or asleep.
 ///
-/// The event log is read on every call, so that the answer is as fresh as the
-/// panel's refresh.
+/// Windows' own record of the card's power state is read first, on every
+/// call. Only when it cannot be read does the answer come from the driver's
+/// events.
 pub fn state() -> Sleep {
+    if let Some(sleep) = device_power_state() {
+        return sleep;
+    }
     let Ok(mut tracker) = TRACKER.lock() else {
         return Sleep::Unknown;
     };
@@ -117,7 +136,7 @@ pub fn state() -> Sleep {
     tracker.sleep_state()
 }
 
-/// Whether the adapter is asleep, as far as the driver has said.
+/// Whether the adapter is asleep.
 pub fn asleep() -> bool {
     state() == Sleep::Asleep
 }
@@ -125,7 +144,7 @@ pub fn asleep() -> bool {
 /// Say that the card has been read, which wakes it up.
 ///
 /// The event log does not record the card being woken by a reading, so the
-/// tracker has to be told about it.
+/// tracker has to be told about it. The power state needs no telling.
 pub fn polled() {
     let Ok(mut tracker) = TRACKER.lock() else {
         return;
@@ -263,6 +282,85 @@ fn render(event: &EVT_HANDLE) -> Option<String> {
     unsafe { PCWSTR::from_raw(buffer.as_ptr()).to_string().ok() }
 }
 
+/// The NVIDIA display adapter's power state, as Windows records it.
+///
+/// `None` when there is no NVIDIA display adapter, or its power state cannot
+/// be read, so that the caller can fall back to the driver's events.
+fn device_power_state() -> Option<Sleep> {
+    let set: HDEVINFO = unsafe {
+        SetupDiGetClassDevsW(
+            Some(&GUID_DEVCLASS_DISPLAY as *const _),
+            PCWSTR::null(),
+            None,
+            DIGCF_PRESENT,
+        )
+    }
+    .ok()?;
+
+    let mut found = None;
+    let mut index = 0u32;
+    loop {
+        let mut device = SP_DEVINFO_DATA {
+            cbSize: std::mem::size_of::<SP_DEVINFO_DATA>() as u32,
+            ..Default::default()
+        };
+        if unsafe { SetupDiEnumDeviceInfo(set, index, &mut device) }.is_err() {
+            break;
+        }
+        index += 1;
+
+        let mut id = [0u16; 512];
+        if unsafe { SetupDiGetDeviceInstanceIdW(set, &device, Some(&mut id[..]), None) }.is_err() {
+            continue;
+        }
+        let len = id.iter().position(|&c| c == 0).unwrap_or(id.len());
+        if !is_nvidia_instance(&String::from_utf16_lossy(&id[..len])) {
+            continue;
+        }
+
+        let mut kind = DEVPROPTYPE::default();
+        let mut data = [0u8; 64];
+        let read = unsafe {
+            SetupDiGetDevicePropertyW(
+                set,
+                &device,
+                &DEVPKEY_Device_PowerData,
+                &mut kind,
+                Some(&mut data[..]),
+                None,
+                0,
+            )
+        };
+        if read.is_ok() {
+            found = sleep_of_power_data(&data);
+        }
+        break;
+    }
+
+    unsafe {
+        let _ = SetupDiDestroyDeviceInfoList(set);
+    }
+    found
+}
+
+/// Whether a device instance ID is an NVIDIA PCI device's.
+fn is_nvidia_instance(id: &str) -> bool {
+    id.to_ascii_uppercase().starts_with(NVIDIA_INSTANCE_PREFIX)
+}
+
+/// What a `CM_POWER_DATA` structure says about the card.
+///
+/// Its second field, at byte 4, is the most recent device power state:
+/// 1 is D0 (on), 2 to 4 are D1 to D3 (off, as far as the panel is concerned).
+fn sleep_of_power_data(data: &[u8]) -> Option<Sleep> {
+    let bytes: [u8; 4] = data.get(4..8)?.try_into().ok()?;
+    match u32::from_le_bytes(bytes) {
+        1 => Some(Sleep::Awake),
+        2..=4 => Some(Sleep::Asleep),
+        _ => None,
+    }
+}
+
 /// A null terminated UTF-16 buffer.
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()
@@ -345,6 +443,31 @@ mod tests {
             polled_at: Some(Instant::now()),
         };
         assert_eq!(tracker.sleep_state(), Sleep::Awake);
+    }
+
+    /// A power state of D0 is awake, and D3 is asleep.
+    #[test]
+    fn the_power_state_says_whether_the_card_is_asleep() {
+        let mut data = [0u8; 32];
+        data[4] = 1;
+        assert_eq!(sleep_of_power_data(&data), Some(Sleep::Awake));
+        data[4] = 4;
+        assert_eq!(sleep_of_power_data(&data), Some(Sleep::Asleep));
+    }
+
+    /// An unspecified or truncated power state says nothing.
+    #[test]
+    fn an_unreadable_power_state_says_nothing() {
+        assert_eq!(sleep_of_power_data(&[0u8; 32]), None);
+        assert_eq!(sleep_of_power_data(&[1u8, 0, 0]), None);
+    }
+
+    /// Only NVIDIA's PCI devices are looked at, whatever the letter case.
+    #[test]
+    fn only_nvidia_devices_are_looked_at() {
+        assert!(is_nvidia_instance(r"PCI\VEN_10DE&DEV_2420&SUBSYS_0B191028&REV_A1\4&1"));
+        assert!(is_nvidia_instance(r"pci\ven_10de&dev_2420"));
+        assert!(!is_nvidia_instance(r"PCI\VEN_8086&DEV_46A6&SUBSYS_0B191028&REV_0C\3&11"));
     }
 
     /// A card the driver has not said anything about is not known to be

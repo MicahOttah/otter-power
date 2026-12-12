@@ -53,12 +53,15 @@ machines may differ.
 
 - Power limit under load (`nvidia-smi -q -d POWER`): 55, 55, 90 and 102 W for
   the four profiles. `nvidia-smi -pl` is refused.
-- Every `nvidia-smi` call wakes the GPU. Windows has no `runtime_status`
-  equivalent; the NVIDIA driver logs event 9007 (entered RTD3) and 9008 (left
-  RTD3) to the System log instead.
-- The driver's event timestamps were about two hours off on this machine, so
-  events are ordered by record number.
-- A game can wake the GPU without a 9008 event, so "asleep" can be stale.
+- Every `nvidia-smi` call wakes the GPU, so whether it is asleep is checked first.
+- Sleep state: the device property `DEVPKEY_Device_PowerData` (`CM_POWER_DATA`),
+  most recent power state at byte 4: 1 is D0 (awake), 4 is D3 (asleep). Read
+  through SetupAPI; it does not wake the card.
+- Fallback when that cannot be read: the NVIDIA driver's events 9007 (entered
+  RTD3) and 9008 (left RTD3) in the System log. The driver does not always log
+  9008: a card woken by a game or a shader compile stayed "asleep" by the
+  events alone. Its event timestamps were also about two hours off, so events
+  are ordered by record number.
 
 ## Not available
 
