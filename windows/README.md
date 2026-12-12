@@ -6,6 +6,13 @@ platform profile, the CPU energy preference, the sustained power limit and the
 burst window, plus the processor's boost mode, which Windows exposes and Linux
 does not.
 
+> **Warning: untested in this form.** This code was developed and tested on
+> Windows, then moved into this repository and changed on Linux. Those changes
+> (the installer's release mode, the static C runtime, `package.ps1`, the
+> Program Files lookup for Dell Optimizer, and comment cleanups) have not been
+> built or run on Windows yet. There is no release zip yet. If you build it,
+> expect rough edges, and please report what breaks.
+
 Please read the disclaimer in the [main README](../README.md#disclaimer) first.
 Everything in it applies here too.
 
