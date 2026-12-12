@@ -45,6 +45,9 @@ machines may differ.
 - The `*Len` parameters must be `VT_I4` (not `VT_UI4`); the byte arrays must be
   `VT_ARRAY|VT_UI1`. Anything else fails quietly with `WBEM_E_INVALID_CLASS`.
 - Needs Administrator.
+- Not shown in the panel: the answer did not follow the adapter that was
+  plugged in (a 60 W USB-C supply and the 240 W adapter both gave odd or stale
+  values), so it is not reliable enough to display.
 
 ## GPU
 

@@ -1203,10 +1203,7 @@ fn reading_values(snapshot: &Snapshot) -> Vec<(String, Severity)> {
 
     // Power source.
     let mains = if snapshot.power.on_mains {
-        match snapshot.power.adapter_watts {
-            Some(watts) => format!("OK · {watts} W"),
-            None => "OK".to_string(),
-        }
+        "OK".to_string()
     } else if snapshot.power.inputs.is_empty() {
         "On battery".to_string()
     } else {

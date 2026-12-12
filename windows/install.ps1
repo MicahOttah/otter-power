@@ -140,6 +140,23 @@ if ($xtu) {
     Write-Note 'XTU3SERVICE is not installed - the CPU power limits will be unavailable'
 }
 
+# ------------------------------------------------- stop a running copy
+
+# The binaries of a running copy are locked, so stop it before copying over it.
+Write-Step 'Stopping a running copy'
+foreach ($proc in 'otter-power', 'otter-xtu') {
+    Get-Process -Name $proc -ErrorAction SilentlyContinue | ForEach-Object {
+        Write-Note "stopping $($_.ProcessName) ($($_.Id))"
+        Stop-Process -Id $_.Id -Force
+    }
+}
+$running = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+if ($running -and $running.Status -ne 'Stopped') {
+    Write-Note "stopping the $ServiceName service"
+    Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 2
+}
+
 # ---------------------------------------------------------------- copy
 
 Write-Step "Copying the binaries into $InstallDir"

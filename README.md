@@ -4,7 +4,7 @@
 
 A KDE Plasma 6 panel widget for the Dell Precision 7670 on Fedora. It switches the Dell platform profile, CPU energy preference, CPU sustained power limit, burst window and boost, and shows live temperatures, fan speeds, power draw and where the machine is getting its power from.
 
-A Windows version for the same laptop lives in [`windows/`](windows/README.md). It is a separate program with its own dependencies, and the current source has not been tested on Windows yet; see its README.
+A Windows version for the same laptop lives in [`windows/`](windows/README.md). It is a separate program with its own dependencies; see its README.
 
 ## Quick start
 

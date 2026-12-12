@@ -6,13 +6,6 @@ platform profile, the CPU energy preference, the sustained power limit and the
 burst window, plus the processor's boost mode, which Windows exposes and Linux
 does not.
 
-> **Warning: untested in this form.** This code was developed and tested on
-> Windows, then moved into this repository and changed on Linux. Those changes
-> (the installer's release mode, the static C runtime, `package.ps1`, the
-> Program Files lookup for Dell Optimizer, and comment cleanups) have not been
-> built or run on Windows yet. There is no release zip yet. If you build it,
-> expect rough edges, and please report what breaks.
-
 Please read the disclaimer in the [main README](../README.md#disclaimer) first.
 Everything in it applies here too.
 
@@ -30,13 +23,13 @@ dependency shows as unavailable, with the reason in the panel's notes.
 | Needed for | Install |
 |---|---|
 | Sustained power limit, burst window, CPU temperature and package power | [Intel Extreme Tuning Utility (XTU)](https://www.intel.com/content/www/us/en/download/17881/intel-extreme-tuning-utility-intel-xtu.html) |
-| Platform profile, adapter rating | [Dell Optimizer](https://www.dell.com/support/product-details/en-us/product/dell-optimizer/overview), with the **Dell TechHub** service enabled and running |
+| Platform profile | [Dell Optimizer](https://www.dell.com/support/product-details/en-us/product/dell-optimizer/overview), with the **Dell TechHub** service enabled and running |
 | GPU readings | The [NVIDIA driver](https://www.nvidia.com/en-us/drivers/) for your GPU (provides `nvidia-smi`) |
 
 Notes:
 
-- The Dell WMI interfaces used for the platform profile and the adapter rating
-  were not present on the test machine until Dell's software was installed.
+- The Dell WMI interfaces used for the platform profile were not present on the
+  test machine until Dell's software was installed.
 - On a machine with a BIOS administrator password, the platform profile can only
   be changed through Dell Optimizer's command line. Without a password, the
   firmware is asked directly.
@@ -86,7 +79,7 @@ Add `-Purge` to remove the saved settings as well.
 **Monitoring**
 
 - Package power, CPU clock, throttle state
-- Power source, with the adapter's rated wattage when the firmware reports it
+- Power source: whether the laptop accepts the supply, the inputs, battery flow and charge
 - GPU power limit, temperature, power, load and VRAM (only while the GPU is awake)
 - CPU and NVMe temperatures
 

@@ -24,6 +24,10 @@ function Write-Step($Text) {
     Write-Host "==> $Text" -ForegroundColor Cyan
 }
 
+function Write-Note($Text) {
+    Write-Host "    $Text" -ForegroundColor DarkGray
+}
+
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = New-Object Security.Principal.WindowsPrincipal($identity)
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
